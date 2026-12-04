@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080808">
+<title>Painel de Ofertas</title>
+<style>
+:root{color-scheme:dark;--bg:#080808;--panel:#151515;--line:#303030;--text:#f5f5f5;--muted:#aaa;--accent:#f2b705;--danger:#e05252}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:var(--bg);color:var(--text);font-family:Arial,Helvetica,sans-serif}
+button,input{font:inherit}button{cursor:pointer}
+#display{position:fixed;inset:0;background:#080808;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#offerImage{width:100%;height:100%;object-fit:contain;display:none;background:#080808}
+#empty{padding:24px;text-align:center;color:var(--muted)}#empty strong{display:block;color:#fff;font-size:clamp(22px,4vw,38px);margin-bottom:10px}
+#gear{position:fixed;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));z-index:5;width:44px;height:44px;border:1px solid #ffffff30;border-radius:50%;background:#111b;color:#fff;font-size:22px;opacity:.28;backdrop-filter:blur(8px)}
+#gear:hover,#gear:focus{opacity:1}
+#admin{position:fixed;inset:0;z-index:10;background:#090909;overflow:auto;display:none;padding:clamp(16px,3vw,32px)}
+#admin.open{display:block}.wrap{max-width:900px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
+h1{font-size:clamp(24px,4vw,34px);margin:0}h2{font-size:19px;margin:0 0 16px}
+.sub{color:var(--muted);font-size:14px;margin-top:6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{display:block;font-size:13px;color:#ccc;margin:0 0 7px}
+input[type=text],input[type=datetime-local],input[type=file]{width:100%;background:#090909;border:1px solid #393939;color:#fff;border-radius:10px;padding:12px;min-height:45px}
+input[type=file]{padding:9px}
+.field{min-width:0}.full{grid-column:1/-1}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
+.btn{border:0;border-radius:10px;padding:12px 16px;font-weight:700;background:var(--accent);color:#171717}
+.btn.secondary{background:#292929;color:#fff;border:1px solid #414141}.btn.danger{background:#482020;color:#ffbaba;border:1px solid #713737}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+#preview{display:none;max-width:100%;max-height:240px;object-fit:contain;border-radius:10px;margin-top:12px;background:#080808}
+.offer-list{display:grid;gap:10px}
+.item{display:grid;grid-template-columns:100px 1fr auto;align-items:center;gap:14px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#101010}
+.thumb{width:100px;height:76px;object-fit:contain;background:#050505;border-radius:8px}
+.item-title{font-weight:700;overflow-wrap:anywhere}.meta{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.5}
+.status{display:inline-block;font-size:11px;padding:4px 8px;border-radius:99px;margin-top:6px;background:#333;color:#ddd}
+.status.active{background:#173b28;color:#9ff0bd}.status.scheduled{background:#443816;color:#ffe08a}.status.ended{background:#3d2424;color:#ffaaaa}
+.empty-list{color:var(--muted);text-align:center;padding:20px}
+.note{font-size:12px;color:var(--muted);line-height:1.5}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#242424;border:1px solid #444;padding:12px 18px;border-radius:10px;display:none;z-index:30;max-width:90%;text-align:center}
+@media(max-width:600px){.grid{grid-template-columns:1fr}.full{grid-column:auto}.item{grid-template-columns:76px 1fr}.thumb{width:76px;height:68px}.item .item-actions{grid-column:1/-1;display:flex}.item-actions button{flex:1}.card{padding:14px}header{align-items:flex-start}}
+</style>
+</head>
+<body>
+<main id="display" aria-label="Apresentação de ofertas">
+  <img id="offerImage" alt="Oferta atual">
+  <div id="empty"><strong>Nenhuma oferta ativa</strong>Cadastre uma oferta e programe o período de exibição nas configurações.</div>
+</main>
+<button id="gear" title="Configurações" aria-label="Abrir configurações">⚙</button>
+
+<section id="admin" aria-label="Configurações">
+ <div class="wrap">
+  <header>
+   <div><h1>Painel de ofertas</h1><div class="sub">Cadastre imagens e programe quando serão exibidas.</div></div>
+   <button class="btn secondary" id="closeAdmin">Voltar à tela cheia</button>
+  </header>
+
+  <section class="card">
+   <h2 id="formTitle">Adicionar oferta</h2>
+   <form id="offerForm">
+    <div class="grid">
+     <div class="field full">
+      <label for="imageFile">Imagem da oferta</label>
+      <input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp" required>
+      <img id="preview" alt="Prévia da imagem selecionada">
+     </div>
+     <div class="field full">
+      <label for="offerName">Nome da oferta (opcional)</label>
+      <input id="offerName" type="text" maxlength="80" placeholder="Ex.: Ofertas de fim de semana">
+     </div>
+     <div class="field">
+      <label for="startAt">Início da oferta</label>
+      <input id="startAt" type="date" required>
+     </div>
+     <div class="field">
+      <label for="endAt">Término da oferta</label>
+      <input id="endAt" type="date" required>
+     </div>
+    </div>
+    <div class="actions">
+     <button class="btn" id="saveBtn" type="submit">Salvar oferta</button>
+     <button class="btn secondary" id="cancelEdit" type="button" style="display:none">Cancelar edição</button>
+    </div>
+    <p class="note">A oferta começa e termina automaticamente nos horários definidos. A imagem fica salva neste dispositivo/navegador.</p>
+   </form>
+  </section>
+
+  <section class="card">
+   <h2>Ofertas cadastradas</h2>
+   <div id="offerList" class="offer-list"><div class="empty-list">Carregando ofertas…</div></div>
+  </section>
+  <section class="card">
+   <h2>Armazenamento e cópia de segurança</h2>
+   <p class="note">As ofertas ficam armazenadas neste navegador. Exporte uma cópia para transferir ou guardar seus cadastros.</p>
+   <div class="actions">
+    <button class="btn secondary" id="exportBtn">Exportar backup</button>
+    <button class="btn secondary" id="importBtn">Importar backup</button>
+    <input id="backupFile" type="file" accept="application/json,.json" hidden>
+   </div>
+  </section>
+ </div>
+</section>
+<div id="toast" role="status"></div>
+
+<script>
+(() => {
+'use strict';
+const DB_NAME='painel-ofertas-db', STORE='offers', DB_VERSION=1;
+let db, editingId=null, selectedImage=null, activeId=null, timer=null;
+
+const $=id=>document.getElementById(id);
+const display=$('display'), image=$('offerImage'), empty=$('empty'), admin=$('admin');
+
+function toast(message){
+ const el=$('toast');el.textContent=message;el.style.display='block';
+ clearTimeout(el._timer);el._timer=setTimeout(()=>el.style.display='none',2800);
+}
+function openDB(){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open(DB_NAME,DB_VERSION);
+  req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'id'});};
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+ });
+}
+function requestStore(mode='readonly'){return db.transaction(STORE,mode).objectStore(STORE);}
+function getAll(){
+ return new Promise((resolve,reject)=>{const r=requestStore().getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error);});
+}
+function putOffer(offer){
+ return new Promise((resolve,reject)=>{const r=requestStore('readwrite').put(offer);r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error);});
+}
+function deleteOffer(id){
+ return new Promise((resolve,reject)=>{const r=requestStore('readwrite').delete(id);r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error);});
+}
+function localDateStart(value){
+ const [year,month,day]=value.split('-').map(Number);
+ return new Date(year,month-1,day,0,0,0,0).getTime();
+}
+function localDateEnd(value){
+ const [year,month,day]=value.split('-').map(Number);
+ return new Date(year,month-1,day,23,59,59,999).getTime();
+}
+function statusOf(o,now=Date.now()){
+ const start=localDateStart(o.startAt),end=localDateEnd(o.endAt);
+ if(now<start)return 'Agendada';if(now<=end)return 'Ativa';return 'Encerrada';
+}
+function formatDate(v){
+ const [year,month,day]=v.split('-');
+ return `${day}/${month}/${year}`;
+}
+async function refreshDisplay(){
+ try{
+  const offers=await getAll(),now=Date.now();
+  const active=offers.filter(o=>localDateStart(o.startAt)<=now&&now<=localDateEnd(o.endAt))
+   .sort((a,b)=>new Date(b.startAt)-new Date(a.startAt));
+  const chosen=active[0];
+  if(chosen){
+   if(activeId!==chosen.id||image.dataset.id!==chosen.id){
+    image.src=chosen.imageData;image.dataset.id=chosen.id;activeId=chosen.id;
+   }
+   image.style.display='block';empty.style.display='none';
+  }else{
+   image.removeAttribute('src');image.style.display='none';empty.style.display='block';activeId=null;
+  }
+  if(admin.classList.contains('open'))renderList(offers);
+ }catch(e){console.error(e);toast('Não foi possível carregar as ofertas.');}
+}
+function renderList(offers){
+ const list=$('offerList');list.innerHTML='';
+ if(!offers.length){list.innerHTML='<div class="empty-list">Nenhuma oferta cadastrada ainda.</div>';return;}
+ offers.sort((a,b)=>new Date(a.startAt)-new Date(b.startAt));
+ for(const o of offers){
+  const status=statusOf(o),item=document.createElement('article');item.className='item';
+  const img=document.createElement('img');img.className='thumb';img.src=o.imageData;img.alt='';
+  const info=document.createElement('div');
+  const title=document.createElement('div');title.className='item-title';title.textContent=o.name||'Oferta sem título';
+  const meta=document.createElement('div');meta.className='meta';meta.textContent=`Início: ${formatDate(o.startAt)}\nTérmino: ${formatDate(o.endAt)}`;meta.style.whiteSpace='pre-line';
+  const badge=document.createElement('span');badge.className='status '+(status==='Ativa'?'active':status==='Agendada'?'scheduled':'ended');badge.textContent=status;
+  info.append(title,meta,badge);
+  const actions=document.createElement('div');actions.className='item-actions';
+  const edit=document.createElement('button');edit.className='btn secondary';edit.textContent='Editar';edit.onclick=()=>editOffer(o);
+  const del=document.createElement('button');del.className='btn danger';del.textContent='Excluir';del.onclick=()=>removeOffer(o.id);
+  actions.append(edit,del);item.append(img,info,actions);list.append(item);
+ }
+}
+function resetForm(){
+ editingId=null;selectedImage=null;$('offerForm').reset();$('preview').style.display='none';$('preview').removeAttribute('src');
+ $('imageFile').required=true;$('formTitle').textContent='Adicionar oferta';$('saveBtn').textContent='Salvar oferta';$('cancelEdit').style.display='none';
+}
+function editOffer(o){
+ editingId=o.id;selectedImage=o.imageData;$('offerName').value=o.name||'';
+ $('startAt').value=o.startAt;$('endAt').value=o.endAt;
+ $('preview').src=o.imageData;$('preview').style.display='block';$('imageFile').required=false;
+ $('formTitle').textContent='Editar oferta';$('saveBtn').textContent='Salvar alterações';$('cancelEdit').style.display='inline-block';
+ $('offerForm').scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function removeOffer(id){
+ if(!confirm('Deseja realmente excluir esta oferta?'))return;
+ await deleteOffer(id);await refreshDisplay();toast('Oferta excluída.');
+ if(editingId===id)resetForm();
+}
+$('imageFile').addEventListener('change',()=>{
+ const file=$('imageFile').files[0];if(!file)return;
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)){toast('Escolha uma imagem JPG, PNG ou WEBP.');$('imageFile').value='';return;}
+ const reader=new FileReader();reader.onload=()=>{selectedImage=reader.result;$('preview').src=selectedImage;$('preview').style.display='block';};reader.readAsDataURL(file);
+});
+$('offerForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const start=$('startAt').value,end=$('endAt').value;
+ if(!selectedImage){toast('Selecione uma imagem para a oferta.');return;}
+ if(!start||!end||localDateEnd(end)<localDateStart(start)){toast('A data de término deve ser igual ou posterior à data de início.');return;}
+ const offer={id:editingId||crypto.randomUUID(),name:$('offerName').value.trim(),startAt:start,endAt:end,imageData:selectedImage};
+ try{await putOffer(offer);resetForm();await refreshDisplay();toast('Oferta salva com sucesso.');}
+ catch(err){console.error(err);toast('Não foi possível salvar. O armazenamento pode estar cheio.');}
+});
+$('cancelEdit').onclick=resetForm;
+$('gear').onclick=()=>{admin.classList.add('open');renderListFromDB();};
+$('closeAdmin').onclick=()=>{admin.classList.remove('open');refreshDisplay();};
+async function renderListFromDB(){renderList(await getAll());}
+$('exportBtn').onclick=async()=>{
+ const offers=await getAll();const blob=new Blob([JSON.stringify({version:1,offers},null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='backup-ofertas.json';a.click();URL.revokeObjectURL(url);
+ toast('Backup exportado.');
+};
+$('importBtn').onclick=()=>$('backupFile').click();
+$('backupFile').onchange=async()=>{
+ const file=$('backupFile').files[0];if(!file)return;
+ try{
+  const data=JSON.parse(await file.text());if(!Array.isArray(data.offers))throw new Error('Formato inválido');
+  if(!confirm(`Importar ${data.offers.length} oferta(s)? Ofertas com o mesmo código serão substituídas.`))return;
+  for(const o of data.offers){if(o.id&&o.imageData&&o.startAt&&o.endAt)await putOffer(o);}
+  await refreshDisplay();await renderListFromDB();toast('Backup importado.');
+ }catch(e){toast('Arquivo de backup inválido.');}
+ $('backupFile').value='';
+};
+async function init(){
+ try{db=await openDB();await refreshDisplay();timer=setInterval(refreshDisplay,15000);}
+ catch(e){console.error(e);empty.innerHTML='<strong>Armazenamento indisponível</strong>Abra este aplicativo em um navegador compatível com armazenamento local.';}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDisplay();});
+init();
+})();
+</script>
+</body>
+</html>
