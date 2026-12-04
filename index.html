@@ -20,6 +20,13 @@ button,input{font:inherit}button{cursor:pointer}
 #display{position:fixed;inset:0;background:#080808;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #offerImage{width:100%;height:100%;object-fit:contain;display:none;background:#080808}
 #empty{padding:24px;text-align:center;color:var(--muted)}#empty strong{display:block;color:#fff;font-size:clamp(22px,4vw,38px);margin-bottom:10px}
+#offerViewer{position:fixed;inset:0;z-index:40;background:#000e;display:none;align-items:center;justify-content:center;padding:20px}
+#offerViewer.open{display:flex}.viewer-panel{position:relative;width:min(1100px,100%);height:min(92vh,900px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+#viewerImage{max-width:100%;max-height:calc(100% - 64px);object-fit:contain;border-radius:10px}
+.viewer-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#viewerClose{position:absolute;top:0;right:0;background:#292929;color:#fff;border:1px solid #555;border-radius:50%;width:42px;height:42px;font-size:22px;z-index:2}
+.item-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.item-actions .btn{padding:10px 13px}
 #gear{position:fixed;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));z-index:5;width:44px;height:44px;border:1px solid #ffffff30;border-radius:50%;background:#111b;color:#fff;font-size:22px;opacity:.28;backdrop-filter:blur(8px)}
 #gear:hover,#gear:focus{opacity:1}
 #admin{position:fixed;inset:0;z-index:10;background:#090909;overflow:auto;display:none;padding:clamp(16px,3vw,32px)}
@@ -47,7 +54,7 @@ input[type=file]{padding:9px}
 .empty-list{color:var(--muted);text-align:center;padding:20px}
 .note{font-size:12px;color:var(--muted);line-height:1.5}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#242424;border:1px solid #444;padding:12px 18px;border-radius:10px;display:none;z-index:30;max-width:90%;text-align:center}
-@media(max-width:600px){.grid{grid-template-columns:1fr}.full{grid-column:auto}.item{grid-template-columns:76px 1fr}.thumb{width:76px;height:68px}.item .item-actions{grid-column:1/-1;display:flex}.item-actions button{flex:1}.card{padding:14px}header{align-items:flex-start}}
+@media(max-width:600px){.grid{grid-template-columns:1fr}.full{grid-column:auto}.item{grid-template-columns:76px 1fr}.thumb{width:76px;height:68px}.item .item-actions{grid-column:1/-1;display:flex;flex-wrap:wrap}.item-actions button{flex:1;min-width:calc(50% - 8px)}.card{padding:14px}header{align-items:flex-start}}
 </style>
 </head>
 <body>
@@ -109,6 +116,16 @@ input[type=file]{padding:9px}
   </section>
  </div>
 </section>
+<div id="offerViewer" aria-label="Visualização da oferta" role="dialog" aria-modal="true">
+ <div class="viewer-panel">
+  <button id="viewerClose" type="button" aria-label="Fechar visualização">×</button>
+  <img id="viewerImage" alt="Imagem da oferta">
+  <div class="viewer-actions">
+   <button class="btn secondary" id="viewerDownload" type="button">Baixar imagem</button>
+   <button class="btn secondary" id="viewerCloseBottom" type="button">Fechar</button>
+  </div>
+ </div>
+</div>
 <div id="toast" role="status"></div>
 
 <script>
@@ -187,11 +204,44 @@ function renderList(offers){
   const badge=document.createElement('span');badge.className='status '+(status==='Ativa'?'active':status==='Agendada'?'scheduled':'ended');badge.textContent=status;
   info.append(title,meta,badge);
   const actions=document.createElement('div');actions.className='item-actions';
+  const view=document.createElement('button');view.className='btn secondary';view.textContent='Ver oferta';view.onclick=()=>viewOffer(o);
+  const download=document.createElement('button');download.className='btn secondary';download.textContent='Baixar imagem';download.onclick=()=>downloadOfferImage(o);
   const edit=document.createElement('button');edit.className='btn secondary';edit.textContent='Editar';edit.onclick=()=>editOffer(o);
   const del=document.createElement('button');del.className='btn danger';del.textContent='Excluir';del.onclick=()=>removeOffer(o.id);
-  actions.append(edit,del);item.append(img,info,actions);list.append(item);
+  actions.append(view,download,edit,del);item.append(img,info,actions);list.append(item);
  }
 }
+function safeFileName(value){
+ const clean=(value||'oferta').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'');
+ return clean||'oferta';
+}
+function downloadOfferImage(o){
+ const a=document.createElement('a');a.href=o.imageData;
+ const match=String(o.imageData).match(/^data:image\/([^;]+)/);
+ const ext=match?(match[1]==='jpeg'?'jpg':match[1]):'png';
+ a.download=`${safeFileName(o.name)}-${o.startAt}.${ext}`;
+ document.body.appendChild(a);a.click();a.remove();
+ toast('Download da imagem iniciado.');
+}
+function viewOffer(o){
+ $('viewerImage').src=o.imageData;
+ $('offerViewer').dataset.offerId=o.id;
+ $('offerViewer').classList.add('open');
+ $('viewerImage').alt=o.name||'Oferta';
+}
+function closeViewer(){
+ $('offerViewer').classList.remove('open');
+ $('viewerImage').removeAttribute('src');
+}
+$('viewerClose').onclick=closeViewer;
+$('viewerCloseBottom').onclick=closeViewer;
+$('offerViewer').addEventListener('click',e=>{if(e.target===$('offerViewer'))closeViewer();});
+$('viewerDownload').onclick=async()=>{
+ const id=$('offerViewer').dataset.offerId;
+ const o=(await getAll()).find(item=>item.id===id);
+ if(o)downloadOfferImage(o);
+};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeViewer();});
 function resetForm(){
  editingId=null;selectedImage=null;$('offerForm').reset();$('preview').style.display='none';$('preview').removeAttribute('src');
  $('imageFile').required=true;$('formTitle').textContent='Adicionar oferta';$('saveBtn').textContent='Salvar oferta';$('cancelEdit').style.display='none';
