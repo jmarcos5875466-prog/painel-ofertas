@@ -63,8 +63,6 @@ input[type=file]{padding:9px}
   <div id="empty"><strong>Nenhuma oferta ativa</strong>Cadastre uma oferta e programe o período de exibição nas configurações.</div>
 </main>
 <button id="gear" title="Configurações" aria-label="Abrir configurações">⚙</button>
-<div id="updateTestBadge" style="position:fixed;left:12px;bottom:12px;z-index:4;padding:7px 10px;border:1px solid #f2b705;border-radius:8px;background:#111;color:#f2b705;font:700 11px Arial,sans-serif;letter-spacing:.4px;opacity:.9;pointer-events:none;">TESTE DE ATUALIZAÇÃO v2</div>
-
 
 <section id="admin" aria-label="Configurações">
  <div class="wrap">
@@ -303,22 +301,11 @@ init();
 })();
 </script>
 
-
 <script>
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', async () => {
-    try {
-      const registration = await navigator.serviceWorker.register('./service-worker.js', {
-        scope: './',
-        updateViaCache: 'none'
-      });
-      await registration.update();
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') registration.update().catch(() => {});
-      });
-    } catch (error) {
-      console.warn('Não foi possível verificar atualizações:', error);
-    }
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./service-worker.js', { scope: './' })
+      .catch(error => console.warn('Não foi possível ativar o modo offline:', error));
   });
 }
 </script>
