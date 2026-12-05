@@ -111,7 +111,7 @@ input[type=file]{padding:9px}
    <div class="actions">
     <button class="btn secondary" id="exportBtn">Exportar backup</button>
     <button class="btn secondary" id="importBtn">Importar backup</button>
-    <input id="backupFile" type="file" accept="application/json,.json" hidden>
+    <input id="backupFile" type="file" accept=".zip,.json,application/zip,application/json" hidden>
    </div>
   </section>
  </div>
@@ -276,22 +276,18 @@ $('cancelEdit').onclick=resetForm;
 $('gear').onclick=()=>{admin.classList.add('open');renderListFromDB();};
 $('closeAdmin').onclick=()=>{admin.classList.remove('open');refreshDisplay();};
 async function renderListFromDB(){renderList(await getAll());}
-$('exportBtn').onclick=async()=>{
- const offers=await getAll();const blob=new Blob([JSON.stringify({version:1,offers},null,2)],{type:'application/json'});
- const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='backup-ofertas.json';a.click();URL.revokeObjectURL(url);
- toast('Backup exportado.');
-};
+// ZIP sin compresión: datos.json + imágenes originales en /imagens.
+function crc32(bytes){const table=crc32.table||(crc32.table=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);t[n]=c>>>0;}return t;})());let c=0xFFFFFFFF;for(const v of bytes)c=table[(c^v)&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0;}
+function z16(v){return[v&255,(v>>>8)&255];}function z32(v){return[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];}
+function joinZip(parts){const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let at=0;for(const p of parts){out.set(p,at);at+=p.length;}return out;}
+function makeZip(entries){const enc=new TextEncoder(),locals=[],centrals=[];let offset=0;for(const e of entries){const name=enc.encode(e.name),data=e.data,crc=crc32(data);const local=joinZip([new Uint8Array([0x50,0x4b,3,4,...z16(20),...z16(0x0800),...z16(0),...z16(0),...z16(0),...z32(crc),...z32(data.length),...z32(data.length),...z16(name.length),...z16(0)]),name,data]);locals.push(local);centrals.push(joinZip([new Uint8Array([0x50,0x4b,1,2,...z16(20),...z16(20),...z16(0x0800),...z16(0),...z16(0),...z16(0),...z32(crc),...z32(data.length),...z32(data.length),...z16(name.length),...z16(0),...z16(0),...z16(0),...z16(0),...z32(0),...z32(offset)]),name]));offset+=local.length;}const central=joinZip(centrals),body=joinZip(locals),end=new Uint8Array([0x50,0x4b,5,6,...z16(0),...z16(0),...z16(entries.length),...z16(entries.length),...z32(central.length),...z32(body.length),...z16(0)]);return joinZip([body,central,end]);}
+function unzipZip(bytes){const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);let end=-1;for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--){if(v.getUint32(i,true)===0x06054b50){end=i;break;}}if(end<0)throw Error('ZIP inválido');const count=v.getUint16(end+10,true);let p=v.getUint32(end+16,true);const out={},dec=new TextDecoder();for(let i=0;i<count;i++){if(v.getUint32(p,true)!==0x02014b50)throw Error('ZIP inválido');const method=v.getUint16(p+10,true),size=v.getUint32(p+24,true),nl=v.getUint16(p+28,true),el=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),off=v.getUint32(p+42,true),name=dec.decode(bytes.slice(p+46,p+46+nl));if(method!==0)throw Error('Compressão ZIP não suportada');const start=off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true);out[name]=bytes.slice(start,start+size);p+=46+nl+el+cl;}return out;}
+function dataUrlBytes(url){const b=atob(url.slice(url.indexOf(',')+1)),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;}
+function bytesDataUrl(a,mime){let b='';for(let i=0;i<a.length;i+=0x8000)b+=String.fromCharCode(...a.subarray(i,i+0x8000));return`data:${mime||'image/jpeg'};base64,${btoa(b)}`;}
+function imgType(url){const mime=(url.match(/^data:(image\/[\w.+-]+);base64,/)||[])[1]||'image/jpeg';return{mime,ext:mime==='image/png'?'png':mime==='image/webp'?'webp':'jpg'};}
+$('exportBtn').onclick=async()=>{try{const offers=await getAll(),entries=[],clean=[];for(const source of offers){const o={...source};if(o.imageData){const t=imgType(o.imageData),path=`imagens/${String(o.id).replace(/[^\w-]/g,'_')}.${t.ext}`;entries.push({name:path,data:dataUrlBytes(o.imageData)});o.imageFile=path;o.imageMime=t.mime;delete o.imageData;}clean.push(o);}entries.unshift({name:'dados.json',data:new TextEncoder().encode(JSON.stringify({format:'painel-ofertas-backup',version:2,createdAt:new Date().toISOString(),offers:clean},null,2))});const blob=new Blob([makeZip(entries)],{type:'application/zip'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='backup-ofertas.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);toast('Backup ZIP exportado com as imagens separadas.');}catch(e){console.error(e);toast('Não foi possível criar o backup.');}};
 $('importBtn').onclick=()=>$('backupFile').click();
-$('backupFile').onchange=async()=>{
- const file=$('backupFile').files[0];if(!file)return;
- try{
-  const data=JSON.parse(await file.text());if(!Array.isArray(data.offers))throw new Error('Formato inválido');
-  if(!confirm(`Importar ${data.offers.length} oferta(s)? Ofertas com o mesmo código serão substituídas.`))return;
-  for(const o of data.offers){if(o.id&&o.imageData&&o.startAt&&o.endAt)await putOffer(o);}
-  await refreshDisplay();await renderListFromDB();toast('Backup importado.');
- }catch(e){toast('Arquivo de backup inválido.');}
- $('backupFile').value='';
-};
+$('backupFile').onchange=async()=>{const file=$('backupFile').files[0];if(!file)return;try{let data;if(file.name.toLowerCase().endsWith('.zip')){const archive=unzipZip(new Uint8Array(await file.arrayBuffer())),json=archive['dados.json']||archive['data.json'];if(!json)throw Error('dados.json não encontrado');data=JSON.parse(new TextDecoder().decode(json));for(const o of data.offers||[]){if(o.imageFile&&archive[o.imageFile])o.imageData=bytesDataUrl(archive[o.imageFile],o.imageMime);}}else{data=JSON.parse(await file.text());}if(!Array.isArray(data.offers))throw Error('Formato inválido');const valid=data.offers.filter(o=>o.id&&o.imageData&&o.startAt&&o.endAt);if(!confirm(`Importar ${valid.length} oferta(s)? Ofertas com o mesmo código serão substituídas.`))return;for(const o of valid)await putOffer(o);await refreshDisplay();await renderListFromDB();toast('Backup importado com sucesso.');}catch(e){console.error(e);toast('Arquivo de backup inválido ou incompatível.');}$('backupFile').value='';};
 async function init(){
  try{db=await openDB();await refreshDisplay();timer=setInterval(refreshDisplay,15000);}
  catch(e){console.error(e);empty.innerHTML='<strong>Armazenamento indisponível</strong>Abra este aplicativo em um navegador compatível com armazenamento local.';}
